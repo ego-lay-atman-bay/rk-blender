@@ -12,6 +12,14 @@ from luna_kit.model import rk
 from luna_kit.model.rk import RKModel
 from mathutils import Color, Matrix, Vector
 
+from .mane_wave import (
+    DEFAULT_HAIR_TIME_SPEED,
+    SCROLL_OFFSET_PROPERTY,
+    SCROLL_SPEED_PROPERTY,
+    add_mane_wave_modifier,
+    add_scroll_driver,
+    bake_mane_along,
+)
 from .utils import add_to_vertex_group, pil_to_image
 
 
@@ -153,6 +161,7 @@ class ImportRKData(Operator, ImportHelper):
         collection.objects.link(model)
         
         materials: dict[str, bpy.types.Material] = {}
+        mesh_objects: list[tuple[bpy.types.Object, rk.Mesh]] = []
 
         for rk_mesh in rk_model.meshes:
             if (self.enable_costume and 'eye' not in rk_mesh.name):
@@ -164,6 +173,7 @@ class ImportRKData(Operator, ImportHelper):
             self.report({'INFO'}, f'loading mesh: {rk_mesh.name}')
             mesh = bpy.data.meshes.new(rk_mesh.name)
             obj = bpy.data.objects.new(mesh.name, mesh)
+            mesh_objects.append((obj, rk_mesh))
             obj.parent = model
             modifier = obj.modifiers.new('Armature', 'ARMATURE')
             modifier.object = model
@@ -288,6 +298,21 @@ class ImportRKData(Operator, ImportHelper):
                         #     vert,
                         # )
 
+        # The mane wave shader derives its influence from the pelvis/head skin
+        # weights.  Bake that value once so Geometry Nodes can read it without
+        # relying on vertex groups.
+        for child, rk_mesh in mesh_objects:
+            rk_material = rk_model.materials[rk_mesh.material_index]
+            if rk_material.properties.Shader != 'rkponyhair0':
+                continue
+
+            material = materials.get(rk_mesh.material)
+            if material is None:
+                continue
+
+            bake_mane_along(child, rk_model)
+            add_mane_wave_modifier(child, material)
+
         # model.rotation_euler[0] = math.radians(-90)
         model.scale = Vector([0.1, 0.1, 0.1])
 
@@ -336,52 +361,31 @@ class ImportRKData(Operator, ImportHelper):
                 links.new(uv_map_node.outputs[0], mapping_node.inputs[0])
                 links.new(mapping_node.outputs[0], texture_node.inputs[0])
 
-                # Custom property on the material so the user can tweak scroll speed
-                # in the UI (shows up under Material Properties > Custom Properties).
-                # Only seed it the first time - don't stomp a value the user already
-                # tweaked if they re-import over an existing material.
-                speed_prop = "uv_scroll_speed"
-                if speed_prop not in material:
-                    material[speed_prop] = rk_material.properties.UserVector0_0
-                    material.id_properties_ui(speed_prop).update(
-                        description = "UV Y scroll speed multiplier",
-                        soft_min = -5.0,
-                        soft_max = 5.0,
+                # Custom properties on the material so the user can tweak the
+                # animation in the UI (Material Properties > Custom Properties).
+                # Only seed them the first time - don't stomp values the user
+                # already tweaked if they re-import over an existing material.
+                #
+                # In the game, RKUserVector0.x advances by the game object's
+                # UserVectorSpeed (0.15 for Celestia/Luna/Future Twilight), and
+                # UserVector0_0 is the material's phase offset, not a speed.
+                if SCROLL_SPEED_PROPERTY not in material:
+                    material[SCROLL_SPEED_PROPERTY] = DEFAULT_HAIR_TIME_SPEED
+                    material.id_properties_ui(SCROLL_SPEED_PROPERTY).update(
+                        description = "Hair animation speed (game user-vector units per second)",
+                        soft_min = -2.0,
+                        soft_max = 2.0,
                     )
 
-                # Driver on the Mapping node's Location Y.
-                # inputs[1] is the Location vector socket; array index 1 within
-                # it is the Y component.
-                fcurve = mapping_node.inputs[1].driver_add("default_value", 1)
-                driver = fcurve.driver
-                driver.type = 'SCRIPTED'
-                driver.expression = "(frame / (fps / fps_base) * .4) * y_speed" # .4 is a constant multiplier
+                if SCROLL_OFFSET_PROPERTY not in material:
+                    material[SCROLL_OFFSET_PROPERTY] = rk_material.properties.UserVector0_0
+                    material.id_properties_ui(SCROLL_OFFSET_PROPERTY).update(
+                        description = "Hair animation phase offset",
+                        soft_min = -10.0,
+                        soft_max = 10.0,
+                    )
 
-                # total_frames = round(abs((fps / fps_base)/(0.4 * y_speed)) * cycles)
-
-                for existing in list(driver.variables):
-                    driver.variables.remove(existing)
-
-                var_fps = driver.variables.new()
-                var_fps.name = "fps"
-                var_fps.type = 'SINGLE_PROP'
-                var_fps.targets[0].id_type = 'SCENE'
-                var_fps.targets[0].id = bpy.context.scene
-                var_fps.targets[0].data_path = "render.fps"
-
-                var_fps_base = driver.variables.new()
-                var_fps_base.name = "fps_base"
-                var_fps_base.type = 'SINGLE_PROP'
-                var_fps_base.targets[0].id_type = 'SCENE'
-                var_fps_base.targets[0].id = bpy.context.scene
-                var_fps_base.targets[0].data_path = "render.fps_base"
-
-                var_speed = driver.variables.new()
-                var_speed.name = "y_speed"
-                var_speed.type = 'SINGLE_PROP'
-                var_speed.targets[0].id_type = 'MATERIAL'
-                var_speed.targets[0].id = material
-                var_speed.targets[0].data_path = f'["{speed_prop}"]'
+                add_scroll_driver(mapping_node, material)
             
             match method:
                 case 'unlit':

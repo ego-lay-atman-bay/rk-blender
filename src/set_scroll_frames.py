@@ -1,6 +1,8 @@
 import bpy
 import math
 
+from .mane_wave import SCROLL_SPEED_PROPERTY
+
 class RK_OT_set_uv_scroll_frames(bpy.types.Operator):
     bl_idname = "rk.set_uv_scroll_frames"
     bl_label = "Fit scrolling textures"
@@ -24,7 +26,7 @@ class RK_OT_set_uv_scroll_frames(bpy.types.Operator):
             material
             for child in [context.active_object, *context.active_object.children_recursive]
             for material in getattr(child.data, 'materials', [])
-            if 'uv_scroll_speed' in material
+            if SCROLL_SPEED_PROPERTY in material
         ]
 
         if not len(materials):
@@ -44,7 +46,7 @@ class RK_OT_set_uv_scroll_frames(bpy.types.Operator):
             material
             for child in [context.active_object, *context.active_object.children_recursive]
             for material in getattr(child.data, 'materials', [])
-            if 'uv_scroll_speed' in material
+            if SCROLL_SPEED_PROPERTY in material
         ]
         if len(materials) == 0:
             self.report({'ERROR'}, "No objects with scrolling texture")
@@ -56,11 +58,17 @@ class RK_OT_set_uv_scroll_frames(bpy.types.Operator):
         all_total_frames: list[float] = []
 
         for material in materials:
-            if 'uv_scroll_speed' not in material:
+            if SCROLL_SPEED_PROPERTY not in material:
                 continue
             
-            y_speed: float = material['uv_scroll_speed']
-            frames = round(abs(fps/(0.4 * y_speed)))
+            speed: float = material[SCROLL_SPEED_PROPERTY]
+            if speed == 0:
+                continue
+
+            # The user-vector time advances by `speed` per second.  One full
+            # texture repeat (and one full mane-wave loop) takes 1 / speed
+            # seconds.
+            frames = round(fps / abs(speed))
             all_total_frames.append(frames)
         
         if not len(all_total_frames):

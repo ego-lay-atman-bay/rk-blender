@@ -69,5 +69,16 @@ To load a `.rk` file, just drag and drop it into blender. You can also load a `.
 
 Just as a note, there is an option to load `.anim` files, however that's not finished, so it's disabled unless you have "Developer extras" enabled.
 
+### Hair animation
+
+Hair meshes using the `rkponyhair0` shader get an **RK Mane Wave** Geometry Nodes modifier that reproduces the game's mane deformation. It is placed before the Armature modifier, matching the game shader (which deforms the rest pose before skinning).
+
+The animation is controlled by two custom properties on the hair material:
+
+- `uv_scroll_speed`: how fast the game's user vector advances (defaults to `0.15`, the value used by Celestia, Luna and Future Twilight).
+- `uv_scroll_offset`: the phase offset from the material's `UserVector0_0` value.
+
+Both the mane geometry and the UV scroll are driven from the same time value. Use **RK Tools > Fit scrolling textures** to set the scene's end frame to a seamless loop.
+
 ## Updating
 When you want to update the extension, just build it and install it again. However the dependencies won't be updated automatically. In order to update the dependencies, just disable the add-on, close Blender, open Blender, then enable the add-on.
