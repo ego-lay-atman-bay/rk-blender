@@ -256,12 +256,13 @@ class ImportRKData(Operator, ImportHelper):
             if y_axis.length < 1e-6:
                 y_axis = bind.col[0].xyz.cross(z_axis)
             if y_axis.length < 1e-6:
-                y_axis = Vector((0.0, 0.01, 0.0))
+                y_axis = Vector((0.0, 1.0, 0.0))
             if z_axis.length < 1e-6:
                 z_axis = Vector((0.0, 0.0, 1.0))
 
             bone.head = pos
-            bone.tail = pos + y_axis
+            # Use a fixed display length; orientation/roll still come from the bind matrix.
+            bone.tail = pos + y_axis.normalized() * 10.0
             bone.align_roll(z_axis)
 
             bone['rk_index'] = rk_bone.index
