@@ -12,6 +12,15 @@ from luna_kit.model import rk
 from luna_kit.model.rk import RKModel
 from mathutils import Color, Matrix, Vector
 
+# Game -> Blender coordinate remap (matches mesh vertex swizzle: -z, -x, -y).
+GAME_TO_BLENDER = Matrix((
+    (0.0, 0.0, -1.0, 0.0),
+    (-1.0, 0.0, 0.0, 0.0),
+    (0.0, -1.0, 0.0, 0.0),
+    (0.0, 0.0, 0.0, 1.0),
+))
+GAME_TO_BLENDER_INV = GAME_TO_BLENDER.inverted()
+
 from .mane_wave import (
     DEFAULT_HAIR_TIME_SPEED,
     SCROLL_OFFSET_PROPERTY,
@@ -232,46 +241,36 @@ class ImportRKData(Operator, ImportHelper):
         bones: dict[int, tuple[bpy.types.EditBone, rk.Bone]] = {}
 
         for rk_bone in rk_model.bones:
-            matrix = Matrix(rk_bone.matrix_4x4)
             bone = armature.edit_bones.new(rk_bone.name)
-            
-            translation, rotation, scale = matrix.decompose()
-            
-            rotation = mathutils.Quaternion((
-                rotation.w,
-                rotation.x,
-                rotation.y,
-                rotation.z,
-            ))
-            rotation = rotation.to_euler()
-            rotation = mathutils.Euler((
-                -rotation.z,
-                -rotation.x,
-                -rotation.y,
-            ))
-            # rotation.z, rotation.x, rotation.y = rotation.x, rotation.y, rotation.z
-            rotation = rotation.to_quaternion()
-            # rotation.rotate(mathutils.Euler((0, math.pi, 0)))
-# 
-            translation = mathutils.Vector((
-                -translation.z,
-                -translation.x,
-                -translation.y,
-            ))
-            
-            matrix = Matrix.LocRotScale(translation, rotation, scale)
-            
-            bone.head = matrix @ Vector((0, 0, 0))
-            bone.tail = matrix @ Vector((10, 0, 0))
-            # bone.align_roll(matrix @ Vector((10, 0, 0)) - bone.head)
-            # bone.length = 2
+            # Convert RK bind matrix (game space) into the same Blender-space
+            # coordinate system used for mesh vertices (-z, -x, -y).
+            bind = GAME_TO_BLENDER @ Matrix(rk_bone.matrix_4x4.tolist()) @ GAME_TO_BLENDER_INV
+
+            # The RK bind matrix is a bone-to-model transform. Use it as the
+            # armature-space rest pose so bone orientation (roll/axes) matches
+            # the original skeleton; this is required for correct skinning and
+            # for applying global-space animation poses.
+            pos = bind.to_translation()
+            y_axis = bind.col[1].xyz
+            z_axis = bind.col[2].xyz
+            if y_axis.length < 1e-6:
+                y_axis = bind.col[0].xyz.cross(z_axis)
+            if y_axis.length < 1e-6:
+                y_axis = Vector((0.0, 0.01, 0.0))
+            if z_axis.length < 1e-6:
+                z_axis = Vector((0.0, 0.0, 1.0))
+
+            bone.head = pos
+            bone.tail = pos + y_axis
+            bone.align_roll(z_axis)
+
+            bone['rk_index'] = rk_bone.index
 
             for child in model.children:
                 if child.type == 'MESH':
                     child.vertex_groups.new(name = rk_bone.name)
 
             bones[rk_bone.index] = bone, rk_bone
-            bone.roll
 
         for bone, rk_bone in bones.values():
             if rk_bone.parentIndex > -1:
