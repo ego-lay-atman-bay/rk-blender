@@ -167,8 +167,6 @@ class ImportRKAnimData(Operator, ImportHelper):
             candidates.append(Path(bpy.path.abspath(self.xml_file)))
         candidates.append(anim_path.with_suffix('.xml'))
 
-        print(f'xml candidates: {candidates}')
-
         seen = set()
         for candidate in candidates:
             candidate = candidate.expanduser()
