@@ -100,34 +100,8 @@ class ImportRKData(Operator, ImportHelper):
     # def poll(cls, context):
     #     return (context.area and context.area.type == "VIEW_3D")
 
-    def execute(self, context: bpy.types.Context):
-        # This is where the file reading logic will go
-        print({'INFO'}, f"Importing {self.filepath}")
-        print({'INFO'}, f"Directory {self.directory}")
-        print({'INFO'}, f'files: {[file.name for file in self.files]}')
-
-        files = [self.filepath]
-        
-        if not self.directory:
-            if not self.filepath:
-                return {'CANCELLED'}
-        else:
-            if self.files:
-                files = [os.path.join(self.directory, file.name) for file in self.files]
-            
-        
-        for file in files:
-            self.import_rk_file(file, context)
-            
-        # self.import_rk_file(self.filepath, context)
-        return {'FINISHED'}
-
     def invoke(self, context, event):
         return self.invoke_popup(context)
-        # if self.filepath:
-        #     return self.execute(context)
-        # context.window_manager.fileselect_add(self)
-        # return {'RUNNING_MODAL'}
     
     def draw(self, context) -> None:
         scene = context.scene
@@ -155,6 +129,28 @@ class ImportRKData(Operator, ImportHelper):
             costume_body.prop(self, 'costume')
         
 
+
+    def execute(self, context: bpy.types.Context):
+        # This is where the file reading logic will go
+        print({'INFO'}, f"Importing {self.filepath}")
+        print({'INFO'}, f"Directory {self.directory}")
+        print({'INFO'}, f'files: {[file.name for file in self.files]}')
+
+        files = [self.filepath]
+        
+        if not self.directory:
+            if not self.filepath:
+                return {'CANCELLED'}
+        else:
+            if self.files:
+                files = [os.path.join(self.directory, file.name) for file in self.files]
+            
+        
+        for file in files:
+            self.import_rk_file(file, context)
+            
+        # self.import_rk_file(self.filepath, context)
+        return {'FINISHED'}
 
     def import_rk_file(self, filename: str, context: bpy.types.Context):
         collection = context.collection
