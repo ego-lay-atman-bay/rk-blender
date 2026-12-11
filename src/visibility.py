@@ -351,7 +351,12 @@ class VisibilityImport:
             settings.blink_seed = zlib.crc32(stem.encode('utf-8')) & 0x7fffffff
             settings.state = 'OPEN'
             settings.blink_enabled = True
-        armature['current_eye_state'] = EYE_MODE_INDEX['Open']
+        if armature.animation_data is not None:
+            for existing in list(armature.animation_data.drivers):
+                if existing.data_path == '["current_eye_state"]':
+                    armature.animation_data.drivers.remove(existing)
+        armature.pop('current_eye_state', None)
+        armature.data['current_eye_state'] = EYE_MODE_INDEX['Open']
 
         self._ensure_current_state_driver()
 
@@ -360,7 +365,7 @@ class VisibilityImport:
             for obj in objects:
                 expression = f'state != {state_index}'
                 variables = [
-                    ('state', 'OBJECT', armature, '["current_eye_state"]'),
+                    ('state', 'ARMATURE', armature.data, '["current_eye_state"]'),
                 ]
                 _ensure_driver(obj, 'hide_viewport', expression, variables)
                 _ensure_driver(obj, 'hide_render', expression, variables)
@@ -381,7 +386,7 @@ class VisibilityImport:
         blink_possible = bool(self.blink_possible)
 
         _ensure_driver(
-            armature,
+            armature.data,
             '["current_eye_state"]',
             'rk_current_eye_state(frame, fps, fps_base, seed, state, '
             f'{blink_possible}, blink_enabled)',

@@ -23,6 +23,12 @@ from .visibility import (
 )
 
 
+def _current_eye_state(obj: bpy.types.Object) -> int:
+    """Read the evaluated eye state from armature data (or object fallback)."""
+    source = obj.data if obj.data is not None and 'current_eye_state' in obj.data else obj
+    return int(source.get('current_eye_state', EYE_MODE_INDEX['Open']))
+
+
 class RK_PT_RK_sidebar(bpy.types.Panel):
     bl_label = "RK Tools"
     bl_space_type = 'VIEW_3D'
@@ -57,8 +63,7 @@ class RK_PT_RK_sidebar(bpy.types.Panel):
         obj = context.object
         settings = getattr(obj, 'rk_eye', None) if obj is not None else None
         if settings is not None and settings.enabled:
-            current = int(obj.get('current_eye_state',
-                                  EYE_MODE_INDEX['Open']))
+            current = _current_eye_state(obj)
             col = layout.column(align=True)
             col.label(text="Eyes")
             col.prop(settings, 'state', text='State')
@@ -87,7 +92,7 @@ class RK_PT_eye_settings(bpy.types.Panel):
         layout.use_property_split = True
         obj = context.object
         settings = obj.rk_eye
-        current = int(obj.get('current_eye_state', EYE_MODE_INDEX['Open']))
+        current = _current_eye_state(obj)
         layout.prop(settings, 'state')
         layout.prop(settings, 'blink_enabled')
         layout.label(text=f"Current: {EYE_MODES[current]}")
