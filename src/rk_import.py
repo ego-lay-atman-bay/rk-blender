@@ -163,6 +163,7 @@ class ImportRKData(Operator, ImportHelper):
 
         armature = bpy.data.armatures.new(rk_model.name)
         model = bpy.data.objects.new(rk_model.name, armature)
+        model['rk_model_stem'] = os.path.splitext(os.path.basename(filename))[0]
 
         self.report({'INFO'}, f'name: {rk_model.name}')
 
@@ -182,6 +183,7 @@ class ImportRKData(Operator, ImportHelper):
             self.report({'INFO'}, f'loading mesh: {rk_mesh.name}')
             mesh = bpy.data.meshes.new(rk_mesh.name)
             obj = bpy.data.objects.new(mesh.name, mesh)
+            obj['rk_mesh_name'] = rk_mesh.name
             mesh_objects.append((obj, rk_mesh))
             obj.parent = model
             modifier = obj.modifiers.new('Armature', 'ARMATURE')

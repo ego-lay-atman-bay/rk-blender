@@ -13,6 +13,14 @@ from .turnaround_driver import RK_OT_add_turnaround_driver
 from .fit_camera import RK_OT_fit_camera
 from .set_scroll_frames import RK_OT_set_uv_scroll_frames
 from .setup_renderer import RK_OT_setup_renderer
+from .visibility import (
+    EYE_MODE_INDEX,
+    EYE_MODES,
+    register_driver_functions,
+    register_eye_properties,
+    unregister_driver_functions,
+    unregister_eye_properties,
+)
 
 
 class RK_PT_RK_sidebar(bpy.types.Panel):
@@ -46,6 +54,44 @@ class RK_PT_RK_sidebar(bpy.types.Panel):
         col = layout.column(align = True)
         col.operator(RK_OT_setup_renderer.bl_idname)
 
+        obj = context.object
+        settings = getattr(obj, 'rk_eye', None) if obj is not None else None
+        if settings is not None and settings.enabled:
+            current = int(obj.get('current_eye_state',
+                                  EYE_MODE_INDEX['Open']))
+            col = layout.column(align=True)
+            col.label(text="Eyes")
+            col.prop(settings, 'state', text='State')
+            col.prop(settings, 'blink_enabled', text='Blink Enabled')
+            col.label(text=f"Current: {EYE_MODES[current]}")
+            col.prop(settings, 'blink_seed', text='Blink Seed')
+
+
+class RK_PT_eye_settings(bpy.types.Panel):
+    bl_label = "RK Eyes"
+    bl_space_type = 'PROPERTIES'
+    bl_region_type = 'WINDOW'
+    bl_context = 'object'
+    bl_options = {'DEFAULT_CLOSED'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.object
+        if obj is None or obj.type != 'ARMATURE':
+            return False
+        settings = getattr(obj, 'rk_eye', None)
+        return settings is not None and settings.enabled
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        obj = context.object
+        settings = obj.rk_eye
+        current = int(obj.get('current_eye_state', EYE_MODE_INDEX['Open']))
+        layout.prop(settings, 'state')
+        layout.prop(settings, 'blink_enabled')
+        layout.label(text=f"Current: {EYE_MODES[current]}")
+        layout.prop(settings, 'blink_seed')
 
 
 # Only needed if you want to add into a dynamic menu.
@@ -62,12 +108,24 @@ classes = [
     RK_OT_fit_camera,
     RK_OT_set_uv_scroll_frames,
     RK_PT_RK_sidebar,
+    RK_PT_eye_settings,
     RK_OT_setup_renderer,
 ]
 
 
+@bpy.app.handlers.persistent
+def _reload_driver_functions(*_args):
+    register_eye_properties()
+    register_driver_functions()
+
+
 # Register and add to the "file selector" menu (required to use F3 search "Text Import Operator" for quick access).
 def register():
+    register_eye_properties()
+    register_driver_functions()
+    if _reload_driver_functions not in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.append(_reload_driver_functions)
+
     for c in classes:
         bpy.utils.register_class(c)
     
@@ -90,6 +148,9 @@ def register():
 
 
 def unregister():
+    if _reload_driver_functions in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(_reload_driver_functions)
+
     for c in classes:
         bpy.utils.unregister_class(c)
     
@@ -97,6 +158,8 @@ def unregister():
     del bpy.types.Scene.rk_uv_cycles
 
     bpy.types.TOPBAR_MT_file_import.remove(menu_func_import)
+    unregister_driver_functions()
+    unregister_eye_properties()
 
 
 if __name__ == "__main__":

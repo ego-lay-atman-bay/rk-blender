@@ -80,5 +80,22 @@ The animation is controlled by two custom properties on the hair material:
 
 Both the mane geometry and the UV scroll are driven from the same time value. Use **RK Tools > Fit scrolling textures** to set the scene's end frame to a seamless loop.
 
+### Animation events and blinking
+
+The `.anim` importer automatically loads the `.xml` file with the same name (for example `pony_type01.anim` uses `pony_type01.xml`). Use the **Events XML** field in the import popup to choose a different file.
+
+XML `SubObject` events animate prop/sub-object visibility, and `EyeSet` events animate the armature's single **Eye State** property. The open, shut, happy and frown eye meshes are driven from the computed current state.
+
+The armature's **RK Eyes** panel (in Object Properties, and in the RK Tools sidebar) has these controls:
+
+- **Eye State**: `Auto`, `None`, `Open`, `Closed`, `Happy` or `Frown`. `Auto` is the procedural blink; every other value pins that expression. Imported actions key this property, and you can set or keyframe it yourself (use Constant interpolation for discrete changes).
+- **Blink Seed**: changes the deterministic blink schedule.
+
+The driver writes the resolved value to the armature's `current_eye_state` custom property, and the eye meshes read it.
+
+Blinking is procedural rather than a named clip. A driver picks 2–5 second open intervals and 0.1 second closed intervals from a seeded pseudo-random schedule based on scene time, so scrubbing is deterministic and clips do not need baked blink keys. This also works without an event XML; the eyes then default to Auto and blink normally.
+
+Disable **Animate blinking** during import to convert `Open`+blink eye events into a static `Open` instead of `Auto`. Visibility and eye state are applied to the mesh objects with drivers on `hide_viewport` and `hide_render`, so they follow the same scene time as the skeleton.
+
 ## Updating
 When you want to update the extension, just build it and install it again. However the dependencies won't be updated automatically. In order to update the dependencies, just disable the add-on, close Blender, open Blender, then enable the add-on.

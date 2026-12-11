@@ -2,11 +2,13 @@ import math
 from pathlib import Path
 
 import bpy
-from bpy.props import StringProperty
+from bpy.props import BoolProperty, StringProperty
 from bpy.types import Operator
 from bpy_extras.io_utils import ImportHelper
 from luna_kit.model.anim import Anim, Animation
 from mathutils import Matrix, Quaternion, Vector
+
+from .visibility import VisibilityImport
 
 # Game -> Blender coordinate remap (matches mesh vertex swizzle: -z, -x, -y).
 GAME_TO_BLENDER = Matrix((
@@ -38,6 +40,25 @@ class ImportRKAnimData(Operator, ImportHelper):
         default="",
     )  # type: ignore
 
+    xml_file: StringProperty(
+        name="Events XML",
+        description="Optional XML with SubObject/EyeSet events (defaults to the .xml beside the .anim)",
+        subtype="FILE_PATH",
+        default="",
+    )  # type: ignore
+
+    animate_blink: BoolProperty(
+        name="Animate blinking",
+        description="Convert Open eye events with blinking enabled to Auto instead of a static Open",
+        default=True,
+    )  # type: ignore
+
+    def draw(self, context):
+        layout = self.layout
+        layout.prop(self, 'animation_filter')
+        layout.prop(self, 'xml_file')
+        layout.prop(self, 'animate_blink')
+
     @classmethod
     def poll(cls, context):
         return bpy.context.preferences.view.show_developer_ui
@@ -55,6 +76,7 @@ class ImportRKAnimData(Operator, ImportHelper):
         anim_path = Path(filename)
         csv_path = anim_path.with_suffix('.csv')
         rk_anim = Anim(filename, csv_file=str(csv_path) if csv_path.is_file() else None)
+        anim_xml, xml_path = self._load_anim_xml(anim_path)
 
         pose_bones_by_index: dict[int, bpy.types.PoseBone] = {}
         for pb in obj.pose.bones:
@@ -80,14 +102,85 @@ class ImportRKAnimData(Operator, ImportHelper):
                 fps=30.0,
             )]
 
+        visibility = None
+        mesh_objects = self._mesh_objects(obj, context)
+        if mesh_objects:
+            model_stem = str(obj.get('rk_model_stem') or '')
+            data_name = obj.data.name if obj.data is not None else ''
+            stems = list(dict.fromkeys(
+                stem for stem in (model_stem, anim_path.stem, obj.name, data_name)
+                if stem
+            ))
+            visibility = VisibilityImport(
+                obj,
+                mesh_objects,
+                anim_xml,
+                stems,
+                animate_blink=self.animate_blink,
+            )
+            if anim_xml is not None and xml_path is not None:
+                self.report({'INFO'}, f'Visibility events: {xml_path.name}')
+
         imported = 0
         for clip in animations:
-            if self._import_clip(context, obj, rk_anim, clip, pose_bones_by_index):
+            if self._import_clip(context, obj, rk_anim, clip, pose_bones_by_index,
+                                 visibility):
                 imported += 1
 
         self.report({'INFO'}, f'Imported {imported} animation(s)')
 
-    def _import_clip(self, context, obj, rk_anim, clip, pose_bones_by_index):
+    def _load_anim_xml(self, anim_path: Path):
+        candidates = []
+        if self.xml_file:
+            candidates.append(Path(bpy.path.abspath(self.xml_file)))
+        candidates.append(anim_path.with_suffix('.xml'))
+
+        seen = set()
+        for candidate in candidates:
+            candidate = candidate.expanduser()
+            key = str(candidate)
+            if key in seen:
+                continue
+            seen.add(key)
+            if not candidate.is_file():
+                continue
+            try:
+                from luna_kit.model.anim_xml import read_anim_xml
+                return read_anim_xml(candidate), candidate
+            except Exception as error:
+                self.report(
+                    {'WARNING'},
+                    f'Could not read animation events {candidate.name}: {error}',
+                )
+                return None, None
+
+        if self.xml_file:
+            self.report({'WARNING'}, f'Animation events XML not found: {self.xml_file}')
+        return None, None
+
+    def _mesh_objects(self, armature: bpy.types.Object,
+                      context: bpy.types.Context) -> list[bpy.types.Object]:
+        result: list[bpy.types.Object] = []
+        seen: set[str] = set()
+
+        for child in armature.children_recursive:
+            if child.type == 'MESH' and child.name not in seen:
+                seen.add(child.name)
+                result.append(child)
+
+        # Also accept meshes that are only bound with an armature modifier.
+        for scene_obj in context.scene.objects:
+            if scene_obj.type != 'MESH' or scene_obj.name in seen:
+                continue
+            if any(modifier.type == 'ARMATURE' and modifier.object == armature
+                   for modifier in scene_obj.modifiers):
+                seen.add(scene_obj.name)
+                result.append(scene_obj)
+
+        return result
+
+    def _import_clip(self, context, obj, rk_anim, clip, pose_bones_by_index,
+                     visibility: VisibilityImport | None = None):
         frame_count = int(rk_anim.header.frame_count)
         bone_count = int(rk_anim.header.bone_count)
         start = max(0, int(clip.start))
@@ -214,6 +307,10 @@ class ImportRKAnimData(Operator, ImportHelper):
             self._write_fcurve(fcurves, frame_numbers, samples['scale'][1], base + '.scale', 1)
             self._write_fcurve(fcurves, frame_numbers, samples['scale'][2], base + '.scale', 2)
 
+        if visibility is not None:
+            tracks = visibility.tracks_for_clip(clip, start, end, scene_fps)
+            visibility.apply(tracks, fcurves, self._write_fcurve)
+
         frame_end = max(1, int(math.ceil(current_frame - frame_step)))
         action.frame_range = (1, frame_end)
         context.scene.frame_start = 1
@@ -248,7 +345,8 @@ class ImportRKAnimData(Operator, ImportHelper):
         # Legacy actions
         return action.fcurves
 
-    def _write_fcurve(self, fcurves, frames, values, data_path, index):
+    def _write_fcurve(self, fcurves, frames, values, data_path, index,
+                      *, interpolation: str = 'LINEAR'):
         if not frames:
             return
         fcu = fcurves.new(data_path=data_path, index=index)
@@ -259,7 +357,7 @@ class ImportRKAnimData(Operator, ImportHelper):
         fcu.keyframe_points.foreach_set('co', co)
         # Source is frame-sampled; linear keeps it simple and avoids step artifacts.
         for kp in fcu.keyframe_points:
-            kp.interpolation = 'LINEAR'
+            kp.interpolation = interpolation
         fcu.update()
 
     def _bone_depth(self, pose_bone: bpy.types.PoseBone) -> int:
