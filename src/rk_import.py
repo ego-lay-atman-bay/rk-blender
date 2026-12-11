@@ -41,7 +41,7 @@ class ImportRKData(Operator, ImportHelper):
     # File browser properties
     # filepath: bpy.types
     filepath: bpy.props.StringProperty(subtype="FILE_PATH", options={'SKIP_SAVE'}) # type: ignore
-    directory: bpy.props.StringProperty(subtype='FILE_PATH', options={'SKIP_SAVE', 'HIDDEN'}) # type: ignore
+    directory: bpy.props.StringProperty(subtype='DIR_PATH', options={'SKIP_SAVE', 'HIDDEN'}) # type: ignore
     files: bpy.props.CollectionProperty(
         type = bpy.types.OperatorFileListElement,
         options={'SKIP_SAVE', 'HIDDEN'},
