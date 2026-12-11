@@ -7,7 +7,7 @@ bl_info = {
 
 import bpy
 
-from .anim_import import ImportRKAnimData
+from .anim_import import ImportRKAnimData, RK_FH_script_import_anim
 from .rk_import import ImportRKData, RK_FH_script_import
 from .turnaround_driver import RK_OT_add_turnaround_driver
 from .fit_camera import RK_OT_fit_camera
@@ -109,6 +109,7 @@ classes = [
     ImportRKData,
     RK_FH_script_import,
     ImportRKAnimData,
+    RK_FH_script_import_anim,
     RK_OT_add_turnaround_driver,
     RK_OT_fit_camera,
     RK_OT_set_uv_scroll_frames,

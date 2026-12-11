@@ -1,12 +1,14 @@
 import math
+import os
 from pathlib import Path
 
 import bpy
 from bpy.props import BoolProperty, StringProperty
 from bpy.types import Operator
 from bpy_extras.io_utils import ImportHelper
-from luna_kit.model.anim import Anim, Animation
 from mathutils import Matrix, Quaternion, Vector
+
+from luna_kit.model.anim import Anim, Animation
 
 from .visibility import VisibilityImport
 
@@ -26,7 +28,12 @@ class ImportRKAnimData(Operator, ImportHelper):
     bl_label = "Import RK Anim Format"
     filename_ext = ".anim"
 
-    filepath: StringProperty(subtype="FILE_PATH")  # type: ignore
+    filepath: StringProperty(subtype="FILE_PATH", options={'SKIP_SAVE'}) # type: ignore
+    directory: StringProperty(subtype='FILE_PATH', options={'SKIP_SAVE', 'HIDDEN'}) # type: ignore
+    files: bpy.props.CollectionProperty(
+        type = bpy.types.OperatorFileListElement,
+        options={'SKIP_SAVE', 'HIDDEN'},
+    ) # type: ignore
 
     filter_glob: StringProperty(
         default="*.anim",
@@ -53,6 +60,9 @@ class ImportRKAnimData(Operator, ImportHelper):
         default=True,
     )  # type: ignore
 
+    def invoke(self, context, event):
+        return self.invoke_popup(context)
+
     def draw(self, context):
         layout = self.layout
         layout.prop(self, 'animation_filter')
@@ -61,7 +71,12 @@ class ImportRKAnimData(Operator, ImportHelper):
 
     @classmethod
     def poll(cls, context):
-        return bpy.context.preferences.view.show_developer_ui
+        obj = context.object
+        if obj is None or obj.type != 'ARMATURE':
+            cls.poll_message_set("Armature must be selected")
+            return False
+        
+        return True
 
     def execute(self, context: bpy.types.Context):
         self.report({'INFO'}, f"Importing {self.filepath}")
@@ -69,7 +84,19 @@ class ImportRKAnimData(Operator, ImportHelper):
         if obj is None or obj.type != 'ARMATURE':
             self.report({'ERROR'}, 'Select an armature object to apply the animation to')
             return {'CANCELLED'}
-        self.import_anim_file(self.filepath, context, obj)
+        
+        files = [self.filepath]
+        
+        if not self.directory:
+            if not self.filepath:
+                return {'CANCELLED'}
+        else:
+            if self.files:
+                files = [os.path.join(self.directory, file.name) for file in self.files]
+        
+        for file in files:
+            self.import_anim_file(file, context, obj)
+        
         return {'FINISHED'}
 
     def import_anim_file(self, filename: str, context: bpy.types.Context, obj: bpy.types.Object):
@@ -367,3 +394,17 @@ class ImportRKAnimData(Operator, ImportHelper):
             depth += 1
             cur = cur.parent
         return depth
+
+
+class RK_FH_script_import_anim(bpy.types.FileHandler):
+    bl_idname = "RK_FH_script_import_anim"
+    bl_label = "File handler for rk anim import"
+    bl_import_operator = "import_scene.rk_anim_data"
+    bl_file_extensions = ".anim"
+
+    @classmethod
+    def poll_drop(cls, context):
+        return (
+            context.region and context.region.type == 'WINDOW' and
+            context.area and context.area.type == 'VIEW_3D'
+        )
