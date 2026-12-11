@@ -381,7 +381,7 @@ class VisibilityImport:
         blink_possible = bool(self.blink_possible)
 
         _ensure_driver(
-            armature.data,
+            armature,
             '["current_eye_state"]',
             'rk_current_eye_state(frame, fps, fps_base, seed, state, '
             f'{blink_possible}, blink_enabled)',
@@ -443,24 +443,20 @@ class VisibilityImport:
             state_values = [initial_state]
 
             blink_enabled_times = [0.0]
-            blink_enabled_values = [1]
+            blink_enabled_values = [True]
 
             for frame in frames:
                 if frame.eye_set is None:
                     continue
                 time = frame.index / fps
                 _append_key(state_times, state_values, time,
-                    float(_eye_state_value(
-                        frame.eye_set,
-                        self.animate_blink,
-                        self.blink_possible,
-                    ))
+                    _eye_state_value(frame.eye_set)
                 )
                 _append_key(
                     blink_enabled_times,
                     blink_enabled_values,
                     time,
-                    float(frame.eye_set.enable_blink),
+                    frame.eye_set.enable_blink,
                 )
 
             tracks.append(VisibilityTrack(
@@ -540,11 +536,7 @@ def _ensure_driver(
     return fcurve
 
 
-def _eye_state_value(eye_set, animate_blink: bool,
-                     blink_possible: bool) -> int:
-    # if (eye_set.mode == 'Open' and eye_set.enable_blink
-    #         and animate_blink and blink_possible):
-    #     return EYE_STATE_AUTO
+def _eye_state_value(eye_set) -> int:
     return EYE_MODE_INDEX.get(eye_set.mode, EYE_MODE_INDEX['Open'])
 
 
