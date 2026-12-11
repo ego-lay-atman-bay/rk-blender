@@ -29,7 +29,7 @@ class ImportRKAnimData(Operator, ImportHelper):
     filename_ext = ".anim"
 
     filepath: StringProperty(subtype="FILE_PATH", options={'SKIP_SAVE'}) # type: ignore
-    directory: StringProperty(subtype='FILE_PATH', options={'SKIP_SAVE', 'HIDDEN'}) # type: ignore
+    directory: StringProperty(subtype='DIR_PATH', options={'SKIP_SAVE', 'HIDDEN'}) # type: ignore
     files: bpy.props.CollectionProperty(
         type = bpy.types.OperatorFileListElement,
         options={'SKIP_SAVE', 'HIDDEN'},
@@ -49,7 +49,7 @@ class ImportRKAnimData(Operator, ImportHelper):
 
     xml_file: StringProperty(
         name="Events XML",
-        description="Optional XML with SubObject/EyeSet events (defaults to the .xml beside the .anim)",
+        description="Optional XML with SubObject/EyeSet events (defaults to the .xml beside the .anim). Can be a name of a file in the same directory, or an absolute path to a file somewhere else.",
         subtype="FILE_PATH",
         default="",
     )  # type: ignore
@@ -159,8 +159,15 @@ class ImportRKAnimData(Operator, ImportHelper):
     def _load_anim_xml(self, anim_path: Path):
         candidates = []
         if self.xml_file:
+            xml_file: str = self.xml_file
+            if not xml_file.endswith('.xml'):
+                xml_file += '.xml'
+            
+            candidates.append(anim_path.parent/Path(xml_file))
             candidates.append(Path(bpy.path.abspath(self.xml_file)))
         candidates.append(anim_path.with_suffix('.xml'))
+
+        print(f'xml candidates: {candidates}')
 
         seen = set()
         for candidate in candidates:
