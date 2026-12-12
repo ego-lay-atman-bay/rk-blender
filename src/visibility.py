@@ -232,7 +232,7 @@ def current_eye_state(
     ``state`` is the enum's integer value.  every value is a concrete ``EYE_MODES`` index.
     """
     state = int(round(float(state)))
-    if not enable_blink:
+    if not blink_possible or not enable_blink:
         return min(state, len(EYE_MODES) - 1)
     
     if state == EYE_MODE_INDEX['None']:
@@ -383,7 +383,7 @@ class VisibilityImport:
             ('state', 'OBJECT', armature, 'rk_eye.state'),
             ('blink_enabled', 'OBJECT', armature, 'rk_eye.blink_enabled'),
         ]
-        blink_possible = bool(self.blink_possible)
+        blink_possible = self.animate_blink and bool(self.blink_possible)
 
         _ensure_driver(
             armature.data,
