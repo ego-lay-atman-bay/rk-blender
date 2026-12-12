@@ -52,6 +52,7 @@ class ImportRKAnimData(Operator, ImportHelper):
         description="Optional XML with SubObject/EyeSet events (defaults to the .xml beside the .anim). Can be a name of a file in the same directory, or an absolute path to a file somewhere else.",
         subtype="FILE_PATH",
         default="",
+        options={'SKIP_SAVE'},
     )  # type: ignore
 
     animate_blink: BoolProperty(
