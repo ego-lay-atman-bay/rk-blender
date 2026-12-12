@@ -28,8 +28,10 @@ pip install blender-extension-builder
 
 If you get an error about `pip` not being a command, add `py -m` or `python -m` before the command.
 
+Keep in mind the python version has to be 3.13, otherwise it won't work. This is why uv is easier.
+
 ## Building
-First you need to download the repo. Either download the source code as zip and extract it, or run
+First you need to download the repo. Either download the source code as zip and extract it, or run the following (git has to be installed)
 
 ```shell
 git clone https://github.com/ego-lay-atman-bay/rk-blender/
@@ -67,8 +69,6 @@ bbext -a --split-platforms
 
 To load a `.rk` file, just drag and drop it into blender. You can also load a `.rk` file by going to **file > Import > Import RK file**.
 
-Just as a note, there is an option to load `.anim` files, however that's not finished, so it's disabled unless you have "Developer extras" enabled.
-
 ### Hair animation
 
 Hair meshes using the `rkponyhair0` shader get an **RK Mane Wave** Geometry Nodes modifier that reproduces the game's mane deformation. It is placed before the Armature modifier, matching the game shader (which deforms the rest pose before skinning).
@@ -82,20 +82,23 @@ Both the mane geometry and the UV scroll are driven from the same time value. Us
 
 ### Animation events and blinking
 
-The `.anim` importer automatically loads the `.xml` file with the same name (for example `pony_type01.anim` uses `pony_type01.xml`). Use the **Events XML** field in the import popup to choose a different file.
+You can load a `.anim` file onto a loaded model either by dragging and dropping it, or by going to **File > Import > Import RK .anim File**. Note, the armature has to be selected for it to import. You can find the `.anim` and `.xml` files used for a pony in `gameobjectdata.xml`, the same place you find the model name.
+
+The `.anim` importer automatically loads the `.xml` file with the same name (for example `pony_type01.anim` uses `pony_type01.xml`). Use the **Events XML** field in the import popup to choose a different file. You can either enter the name of a file in the same folder as the `.anim` file, such as `pony_type09.xml`, or an absolute path to a file, such as `/home/USERNAME/pony_type06.xml`. While there is a button to open a file selector, it only works in the popup when you drag and drop a `.anim` file into blender, it doesn't work when you select a file through the file menu.
 
 XML `SubObject` events animate prop/sub-object visibility, and `EyeSet` events animate the armature's single **Eye State** property. The open, shut, happy and frown eye meshes are driven from the computed current state.
 
 The armature's **RK Eyes** panel (in Object Properties, and in the RK Tools sidebar) has these controls:
 
-- **Eye State**: `Auto`, `None`, `Open`, `Closed`, `Happy` or `Frown`. `Auto` is the procedural blink; every other value pins that expression. Imported actions key this property, and you can set or keyframe it yourself (use Constant interpolation for discrete changes).
+- **Eye State**: `None`, `Open`, `Closed`, `Happy` or `Frown`. Imported actions key this property, and you can set or keyframe it yourself (use Constant interpolation for discrete changes).
+- **Enable Blink**: This tells the driver whether the pony can blink. This can also be set by keyframes, and is used by imported animations.
 - **Blink Seed**: changes the deterministic blink schedule.
 
-The driver writes the resolved value to the armature's `current_eye_state` custom property, and the eye meshes read it.
+The driver writes the resolved value to the armature's data `current_eye_state` custom property, and the eye meshes read it.
 
 Blinking is procedural rather than a named clip. A driver picks 2–5 second open intervals and 0.1 second closed intervals from a seeded pseudo-random schedule based on scene time, so scrubbing is deterministic and clips do not need baked blink keys. This also works without an event XML; the eyes then default to Auto and blink normally.
 
-Disable **Animate blinking** during import to convert `Open`+blink eye events into a static `Open` instead of `Auto`. Visibility and eye state are applied to the mesh objects with drivers on `hide_viewport` and `hide_render`, so they follow the same scene time as the skeleton.
+Disable **Animate blinking** during import to disable the blink timer. Note, this can't easily be changed after import. Visibility and eye state are applied to the mesh objects with drivers on `hide_viewport` and `hide_render`, so they follow the same scene time as the skeleton.
 
 ## Updating
-When you want to update the extension, just build it and install it again. However the dependencies won't be updated automatically. In order to update the dependencies, just disable the add-on, close Blender, open Blender, then enable the add-on.
+When you want to update the extension, just build it and install it again. However the dependencies won't be updated automatically. In order to update the dependencies, just disable the add-on, close Blender, open Blender, then enable the add-on. bbext does all this automatically, though sometimes you have to add `-u` to make sure the dependencies get updated.
