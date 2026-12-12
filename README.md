@@ -86,6 +86,8 @@ You can load a `.anim` file onto a loaded model either by dragging and dropping 
 
 The `.anim` importer automatically loads the `.xml` file with the same name (for example `pony_type01.anim` uses `pony_type01.xml`). Use the **Events XML** field in the import popup to choose a different file. You can either enter the name of a file in the same folder as the `.anim` file, such as `pony_type09.xml`, or an absolute path to a file, such as `/home/USERNAME/pony_type06.xml`. While there is a button to open a file selector, it only works in the popup when you drag and drop a `.anim` file into blender, it doesn't work when you select a file through the file menu.
 
+Animations are loaded as blender actions, which can be switched between in the object Animation section, or the Action Editor.
+
 XML `SubObject` events animate prop/sub-object visibility, and `EyeSet` events animate the armature's single **Eye State** property. The open, shut, happy and frown eye meshes are driven from the computed current state.
 
 The armature's **RK Eyes** panel (in Object Properties, and in the RK Tools sidebar) has these controls:
